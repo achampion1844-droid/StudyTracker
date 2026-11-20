@@ -3,16 +3,51 @@ why does md: crash the program
 
 
 
-fix having two chemistry subjects
-seperate the different modules and different types of functions into their own files
-fix the date filtering on the date circles
 
 
 Add an AI feature that tells students ways that they can imporove their own scores
 
 
-why does the text in a text input suddenly move down when something is typed?
-why are the percentages so weird for the messaging app?
+use Websocket
+
+use proximity to figure out who to recommend messaging with (or get permission for contacts)
+
+
+Notes and Questions for Lesson
+- I set the database to return messages in reverse chronological order (newest first, oldest last) but the list in react native had it flipped so I list the list.reverse(). Is this ok if there are more messages then the pagination number?
+- My models, serializers, views explanation
+- for getIndividualMessagesApiResults.messages.reverse() why don't I have to use = () Home.tsx LoadMessageHistory()
+- for messageModal, why doesn't <safeAreaView> work?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -33,3 +68,5 @@ things I am learning
 .reduce
 Object.values
 - ??
+
+

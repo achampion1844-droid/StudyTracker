@@ -167,7 +167,7 @@ export async function getUserAcessOrRefreshToken(username:string, email:string, 
         await saveTokens(response.data['access'], response.data['refresh'])
         return {'accessToken':response.data['access'], 'refreshToken': response.data['refresh']}
     } catch(error){
-        console.log('Login failed. Please check your details at getUserAcessOrRefreshTokens')
+        console.log('Login failed. Please check your details at getUserAcessOrRefreshTokens', error)
         return false
     }
 }

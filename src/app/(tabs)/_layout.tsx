@@ -38,6 +38,12 @@ export default function TabLayout() {
                 tabBarIcon: ({color, size}) => <Ionicons name='airplane' color={color} size={size} />,
                 tabBarLabel: 'Graphics'
             }} />
+
+            <Tabs.Screen name='chat' options={{
+                headerShown: false,
+                tabBarIcon: ({color, size}) => <Ionicons name='airplane' color={color} size={size} />,
+                tabBarLabel: 'Chat'
+            }} />
         </Tabs>
     )
 }

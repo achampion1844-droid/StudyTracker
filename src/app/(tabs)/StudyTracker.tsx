@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, Button, Pressable, FlatList, Image, TouchableOpacity, Dimensions, Alert, Modal, TextInput } from 'react-native'
 import React, { act, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
-import { addNewAssignment, addNewSubject, dateObjType, futureStudiesObjType, getAllEarliestDateObj, getDateObj, getSubjectInfo, getUserData, getUserStudyItems, Months, studyItemsType, subjectInfoType, TokenPackageType, updateFinishedAssignment, userDataType } from '../../../UserInfo/userInfo'
+import { addNewAssignment, addNewSubject, dateObjType, deleteAssignment, deleteSubject, futureStudiesObjType, getAllEarliestDateObj, getDateObj, getSubjectInfo, getUserData, getUserStudyItems, Months, studyItemsType, subjectInfoType, TokenPackageType, updateFinishedAssignment, userDataType } from '../../../UserInfo/userInfo'
 import {getToken, getUserAcessOrRefreshToken, refreshingToken, removeTokens, saveTokens, validateToken} from '../../../UserInfo/userAuth'
 import ToggleButton from '../../../components/Button'
 import Icon from '../../../components/Icon'
@@ -14,6 +14,7 @@ import { formatDay, formatNumMonth, formatYear } from '../../../functions/DateMo
 import NavBar from '../../../components/NavBar'
 import AddableNewSubject from '../../../components/newSubject'
 import SignUpModal from '../../../components/SignUp'
+import ExpandedAssignmentTab from '../../../components/expandedAssignmentTab'
 
 
 
@@ -122,7 +123,7 @@ const studyTracker = (): ReactNode => {
         if (accessToken) {
             setIsLoggedIn(true)
         } else {
-            setLoginErrorMessage(response.response.data['non_field_errors'])
+            setLoginErrorMessage('error')
         }
     }
 
@@ -227,6 +228,7 @@ const studyTracker = (): ReactNode => {
     function expandStudyItemFunction(id:string) {
         setExpandedStudyItems(prev => prev.includes(id) ? prev.filter(item => item !== id): [...prev, id])
     }
+
 
     
 
@@ -392,30 +394,7 @@ const studyTracker = (): ReactNode => {
                             </View>
                         </View>
                     :
-                        <View className='rounded-3xl h-[500px] flex-row mx-2 px-2'>
-                            <Pressable className='border-black border-2 flex-1 flex-row rounded-3xl' onPress={() => expandStudyItemFunction(item.assignmentID)}>
-                                <View className='flex-col w-full'>
-                                    <View className='border-2 border-cyan-300 flex-row w-full h-28 rounded-3xl'>
-                                        <View className='flex-grow pl-3 pt-3 '>
-                                            <View className='self-start'>
-                                                <Text className='bg-blue-400 w-fit py-1 px-2 rounded-xl text-stone-100'>{handleRemainingStudySessions(item.extraDates)} Days Left!</Text>
-                                            </View>
-                                            <Text className='pt-2 font-bold text-base'>{item.assignmentName}</Text>
-                                            <Text className='pt-2 font-normal text-sm flex-1 line-clamp-1 w-60'>{item.assignmentDescription}</Text>
-                                        </View>
-                                
-                                
-                                        <View className='w-16 items-center justify-center'>
-                                            <ToggleButton activeID={activeID} extraDates={item.extraDates} alreadyCompletedAssignment={item.isCompleted} assignmentId={item.assignmentID} finishedAssignment={handleFinishedAssignments}/> 
-                                        </View>
-                                    </View>
-                                    <View className='flex-1 w-full justify-center items-center'>
-                                        <Text>Study Information</Text>
-                                    </View>
-                                </View>
-                                
-                            </Pressable>
-                        </View>}
+                        <ExpandedAssignmentTab item={item} handleFinishedAssignments={handleFinishedAssignments} expandStudyItemFunction={expandStudyItemFunction} handleRemainingStudySessions={handleRemainingStudySessions} activeID={activeID}/> }
                     </>
                     
                 )

@@ -16,8 +16,11 @@ const AddableNewSubject = ({isVisible, setIsVisible, setNewSubjectName, newSubje
             <TextInput 
                 onChangeText={setNewSubjectName}
                 value={newSubjectName}
-                className='border-2 border-black h-16 text-2xl w-full placeholder:text-gray-600 mx-4'
+                // className='border-2 border-black h-16 text-2xl w-full px-4 text-center'
                 placeholder='New Subject Name'
+                textAlignVertical="center"
+                multiline={false} 
+                style={{ width: '100%', height: 64, borderWidth: 2, borderColor: 'black', fontSize: 24, paddingHorizontal: 16, paddingVertical: 0, textAlign: 'center', }}
             />
             <Pressable 
                 className='bg-customButtonBlue w-full mx-4 h-12 rounded-lg mt-2 flex justify-center items-center active:bg-customButtonActiveBlue'
