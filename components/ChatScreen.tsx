@@ -1,50 +1,116 @@
-import { useCallback, useState } from 'react'
-import { Chat, IMessage } from '@kesha-antonov/react-native-chat'
-import { View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { getChatsMessages } from '@/data/mockChats';
+import { useCallback, useState } from "react";
+import { Chat, IMessage } from "@kesha-antonov/react-native-chat";
+import { View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-const currentUser = {
-  _id: 1,
-  name: 'You',
-};
+import { useEffect } from "react";
+import { ActivityIndicator } from "react-native";
+import { getAccessToken } from "../UserInfo/userAuth";
+import {
+  getConversationMessages,
+  postConversationMessages,
+} from "../src/services/chatService";
+import { getUserData, userDataType } from "../UserInfo/userInfo";
 
-const otherUser = {
-  _id: 2,
-  name: 'John',
-};
+export default function ChatScreen({ id }: { id: string }) {
+  const [messages, setMessages] = useState<IMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [userData, setUserData] = useState<{
+    _id: string;
+    name: string;
+  } | null>(null);
 
-export default function ChatScreen({id}: {id:string}) {
-    console.log('______________________________', id)
-    const [messages, setMessages] = useState<IMessage[]>(getChatsMessages(String(id)))
-    console.log('read this', getChatsMessages(String(5)))
+  //this useEffect gets the user data and stores the id and name in userData
+  useEffect(() => {
+    async function getAsyncData() {
+      const tryUserData: userDataType | false = await getUserData();
+      if (!tryUserData) return;
+      setUserData({ _id: tryUserData.id, name: tryUserData.name });
+    }
+    getAsyncData();
+  }, []);
 
-    const onSend = useCallback((newMessages: IMessage[] = []) => {
-        setMessages(previousMessages =>
-            Chat.append(previousMessages, newMessages)
-        );
-    }, []);
+  //this useEffect trys to get all the previous messages
+  useEffect(() => {
+    async function loadMessages() {
+      try {
+        setLoading(true);
 
+        const token = await getAccessToken();
+        if (!token) return;
+
+        const data = await getConversationMessages(id, token);
+        const results = Array.isArray(data) ? data : data.results;
+
+        const formattedMessages: IMessage[] = results.map((message: any) => {
+          return {
+            _id: message.id,
+            text: message.text,
+            createdAt: new Date(message.created_at),
+            user: { _id: message.sender.id },
+          };
+        });
+
+        setMessages(formattedMessages);
+      } catch (error) {
+        console.log("Failed to load messages:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadMessages();
+  }, [id]);
+
+  //i don't fully understand useCallback
+  const onSend = useCallback(async (newMessages: IMessage[] = []) => {
+    setMessages((previousMessages) =>
+      Chat.append(previousMessages, newMessages),
+    );
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      postConversationMessages(id, token, newMessages[0].text, null);
+      console.log("something went right");
+    } catch (error) {
+      console.log("something went wrong");
+    }
+  }, []);
+
+  if (loading) {
+    return (
+      <View className="flex-1 items-center justify-center">
+        <ActivityIndicator size="large" color="#1C02E3" />
+      </View>
+    );
+  }
   return (
-    <SafeAreaView className='flex-1'>
-      <Chat
-        messages={messages}
-        onSend={onSend}
-        user={currentUser}
-        reactions={{
-          onReactionPress: (message, emoji) => {
-            setMessages((previous) =>
-              Chat.toggleReaction(previous, message._id, emoji, currentUser._id)
-            )
-          },
-        }}
-        reply={{
-            swipe: {
-            isEnabled: true,
-            direction: 'left',
+    <SafeAreaView className="flex-1">
+      {userData && (
+        <Chat
+          messages={messages}
+          onSend={onSend}
+          user={userData}
+          reactions={{
+            onReactionPress: (message, emoji) => {
+              setMessages((previous) =>
+                Chat.toggleReaction(
+                  previous,
+                  message._id,
+                  emoji,
+                  userData?._id,
+                ),
+              );
             },
-        }}
-      />
+          }}
+          reply={{
+            swipe: {
+              isEnabled: true,
+              direction: "left",
+            },
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }

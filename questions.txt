@@ -1,23 +1,51 @@
 how to add a bluring effect on the adding new subjects popup
-why does md: crash the program
+
 
 
 
 
 
 Add an AI feature that tells students ways that they can imporove their own scores
-
-
-use Websocket
-
 use proximity to figure out who to recommend messaging with (or get permission for contacts)
 
 
-Notes and Questions for Lesson
-- I set the database to return messages in reverse chronological order (newest first, oldest last) but the list in react native had it flipped so I list the list.reverse(). Is this ok if there are more messages then the pagination number?
-- My models, serializers, views explanation
-- for getIndividualMessagesApiResults.messages.reverse() why don't I have to use = () Home.tsx LoadMessageHistory()
-- for messageModal, why doesn't <safeAreaView> work?
+
+DESIGN PATTERNS IN DJANGO
+*if i remove the chats, the chats should be removed on my side and not the other persons side*
+
+
+
+List of Items I want Done by Dec 18 with the Messaging Aspect of my app
+    - instant message to message feedback
+    - able to create new chats
+    - able to reply to messages
+    - able to delete messages / chats / block messagers
+    - able to message emojis
+    - able to message pictures
+    - able to send location
+    - able to send voice memos
+    - able to change their icon
+    - tap on their icon and get a profile
+
+Questions
+    - When adding a new chat, should I check on the react or django side if they are not already in a chat?
+    - SELECT RELATED AND PREFECTCH RELATED
+    - what does __ do?
+
+END GOAL FOR PROJECT
+- Four tabs at the bottom
+    - Study Tracker
+    - messaging and seeing how much friends have studied
+    - Local leaderboard where people can see how much people in a mile radius around them have studied
+    - User info page (They can find friends, history of assignments, settings, profile)
+    - (Bonus feature, they can turn on a feature where if they don't record how much they studied, it messages some of their contacts telling them that they didn't study)
+
+
+django-filter
+Django Channels
+
+Celery (with Redis or another broker) — For work that shouldn’t delay a send request, such as push notifications, email, or media processing. Add it when you need background jobs; it isn’t required for real-time chat itself.
+django-storages — Helpful if you’ll store attachments in S3-compatible object storage instead of on the application server.
 
 
 
@@ -47,11 +75,7 @@ Notes and Questions for Lesson
 
 
 
-
-
-
-
-****TODO
+**** TODO
 - when tapped, each assignment widget should expand
 - cause the main page to reload whenever sent back to the page
 

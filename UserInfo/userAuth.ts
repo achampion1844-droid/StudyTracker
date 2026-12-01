@@ -24,12 +24,6 @@ export async function saveTokens(accessToken: string, refreshToken: string): Pro
 }
 
 
-
-
-
-
-
-
 export async function getToken():Promise<TokenPackageType | {} | null> {
     try {
         const accessToken = await SecureStore.getItemAsync('accessToken')
@@ -48,14 +42,6 @@ export async function getToken():Promise<TokenPackageType | {} | null> {
         return null
     }
 }
-
-
-
-
-
-
-
-
 
 
 
