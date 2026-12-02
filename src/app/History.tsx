@@ -16,7 +16,7 @@ const History = () => {
             if (data) {
                 setAllUserStudyItems(data)
             }
-            console.log(data)
+            // console.log(data)
         }
         gettingAllUserAssignments()
     })

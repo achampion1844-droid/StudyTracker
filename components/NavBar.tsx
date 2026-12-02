@@ -22,7 +22,7 @@ export default function NavBar({setVisibleNavBar, NavBar}:{setVisibleNavBar: (va
     }
   ]
   function NavBarLinkToNewPage(name:string) {
-    console.log(name)
+    // console.log(name)
     if (linkObjectList.some(obj => obj.name === name)) {
       setVisibleNavBar(!NavBar)
       router.push(`/${name}`)

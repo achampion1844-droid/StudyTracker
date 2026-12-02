@@ -12,15 +12,16 @@ const SubjectScrollView = ({studySubjects, filterBySubject, isVisible, setIsVisi
   function countNumStudyItemsForSubject(name:string):number {
     return studyItems.filter(item => item.subject === name).length
   }
+  // console.log(studySubjects)
 
   return (
     <>
     <ScrollView 
       horizontal 
-      className='h-20 ml-4 mb-4'
+      className='h-24 ml-4 mb-4'
       showsHorizontalScrollIndicator={false}
     >
-      <View className='flex-row gap-6 mr-12'>
+      <View className='flex-row gap-6 mr-12 pt-2 pl-2'>
         {studySubjects.map((subject) => (
           <SubjectButton 
             isActive={isActive} 

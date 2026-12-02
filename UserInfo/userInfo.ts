@@ -440,7 +440,47 @@ export async function addNewSubject(newSubjectName:string):Promise<boolean> { //
     }
 }
 
+export async function deleteSubject(id:string): Promise<boolean> {
+    try {
+        const accessToken = await getAccessToken()
+        if (!accessToken) return false
+        const {data} = await axios.delete(
+            `${process.env.EXPO_PUBLIC_API_URL}/api/Subject_Info/${id}/`,
+            {headers: {"ngrok-skip-browser-warning": "true", 'Authorization': `Bearer ${accessToken}`}}
+        )
+        // console.log(data)
+        return true
+    } catch (error) {
+        if (axios.isAxiosError(error) && error.response) {
+            console.log('Status:', error.response.status);
+            console.log('Server says:', JSON.stringify(error.response.data, null, 2));
+        } else {
+            console.log('Request failed:', error);
+        }
+        return false
+    }
+}
 
+export async function deleteAssignment(id:string): Promise<boolean> {
+    try {
+        const accessToken = await getAccessToken()
+        if (!accessToken) return false
+        const {data} = await axios.delete(
+            `${process.env.EXPO_PUBLIC_API_URL}/api/Assignment/${id}/`,
+            {headers: {"ngrok-skip-browser-warning": "true", 'Authorization': `Bearer ${accessToken}`}}
+        )
+        // console.log(data)
+        return true
+    } catch (error) {
+        if (axios.isAxiosError(error) && error.response) {
+            console.log('Status:', error.response.status);
+            console.log('Server says:', JSON.stringify(error.response.data, null, 2));
+        } else {
+            console.log('Request failed:', error);
+        }
+        return false
+    }
+}
 
 
 
