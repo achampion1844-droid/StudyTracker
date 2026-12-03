@@ -46,7 +46,7 @@ export async function getChatUsers(token: string) {
 }
 
 export async function startConversation(
-  userId: number,
+  userId: number | string,
   token: string,
 ): Promise<{ id: number; created: boolean }> {
   const response = await axios.post(
@@ -80,32 +80,128 @@ export async function getConversationMessages(
   return response.data;
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function postConversationMessages(
   conversationId: string,
   token: string,
   message: string,
   reply: null | string,
 ) {
-  try {
-    const response = await axios.post(
-      `${API_URL}/api/chat/messages/`,
-      {
-        conversation: conversationId,
-        text: message,
-        reply_to: reply,
-      },
-      {
-        params: {
+  const maxRetries = 3;
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await axios.post(
+        `${API_URL}/api/chat/messages/`,
+        {
           conversation: conversationId,
+          text: message,
+          reply_to: reply,
         },
+        {
+          params: { conversation: conversationId },
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+
+      return response.data;
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+
+      const status = error.response?.status;
+      const shouldRetry =
+        status === 400 || (status !== undefined && status >= 500);
+
+      if (!shouldRetry || attempt >= maxRetries) {
+        throw error;
+      }
+
+      // Exponential backoff: 500 ms, 1 s, 2 s
+      await sleep(500 * 2 ** attempt);
+    }
+  }
+}
+
+// export async function postConversationMessages(
+//   conversationId: string,
+//   token: string,
+//   message: string,
+//   reply: null | string,
+// ) {
+//   try {
+//     const response = await axios.post(
+//       `${API_URL}/api/chat/messages/`,
+//       {
+//         conversation: conversationId,
+//         text: message,
+//         reply_to: reply,
+//       },
+//       {
+//         params: {
+//           conversation: conversationId,
+//         },
+//         headers: {
+//           Authorization: `Bearer ${token}`,
+//         },
+//       },
+//     );
+//     console.log(response.data);
+
+//     return response.data;
+//   } catch (error) {
+//     if (axios.isAxiosError(error)) {
+//       if (error.response?.status === 400) {
+//         try {
+//           const response = await axios.post(
+//             `${API_URL}/api/chat/messages/`,
+//             {
+//               conversation: conversationId,
+//               text: message,
+//               reply_to: reply,
+//             },
+//             {
+//               params: {
+//                 conversation: conversationId,
+//               },
+//               headers: {
+//                 Authorization: `Bearer ${token}`,
+//               },
+//             },
+//           );
+//           console.log(response.data);
+
+//           return response.data;
+//         } catch (error) {
+//           console.log("addNewAssignment Status:", error.response?.status);
+//           console.log("Error data:", error.response?.data);
+//         }
+//       } else {
+//         console.log("addNewAssignment Status:", error.response?.status);
+//         console.log("Error data:", error.response?.data);
+//       }
+//     }
+//   }
+// }
+
+export async function findConversationOrCreateNewOne(
+  otherUserId: string,
+  token: string,
+) {
+  try {
+    const response = await axios.get(
+      `${API_URL}/api/conversations/?otheruser=${otherUserId}`,
+      {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       },
     );
-    console.log(response.data);
-
-    return response.data;
+    if (response.data.length === 0) {
+      return undefined;
+    } else {
+      return { id: response.data[0].id, DmUsername: response.data[0].titl };
+    }
   } catch (error) {
     if (axios.isAxiosError(error)) {
       console.log("addNewAssignment Status:", error.response?.status);
