@@ -85,9 +85,10 @@ export default function ChatScreen({ id }: { id: string }) {
     );
   }
   return (
-    <SafeAreaView className="flex-1">
+    <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
       {userData && (
         <Chat
+          enableGestureHandlerRootView={false}
           messages={messages}
           onSend={onSend}
           user={userData}
