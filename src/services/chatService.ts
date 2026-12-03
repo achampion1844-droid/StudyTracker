@@ -13,10 +13,26 @@ type ConversationMember = {
   user: number;
 };
 
+type lastMessageType = {
+  conversation: string;
+  created_at: string;
+  id: string;
+  isReplying: string;
+  replyTo: string | null;
+  sender: {
+    email: string;
+    first_name: string;
+    id: string;
+    last_name: string;
+    username: string;
+  };
+  text: string;
+};
 type ConversationType = {
   id: number;
   is_group: boolean;
   members: ConversationMember[];
+  last_message: lastMessageType;
 };
 
 export async function getChatUsers(token: string) {
@@ -32,15 +48,37 @@ export async function getChatUsers(token: string) {
   ]);
 
   return usersResponse.data.map((user) => {
-    const conversation = conversationsResponse.data.find(
-      (chat) =>
-        !chat.is_group &&
-        chat.members.some((member) => member.user === user.id),
+    const conversation = conversationsResponse.data.find((chat) =>
+      // !chat.is_group &&
+      chat.members.some((member) => member.user === user.id),
     );
-
+    console.log("********************", conversation);
+    console.log("conversation", conversation?.last_message.created_at);
+    // console.log("@@@@@@@@@@@@@@@@@@", {
+    //   ...user,
+    //   chatId: conversation?.id ?? null,
+    //   lastMessage: {
+    //     _id: conversation?.last_message.id,
+    //     text: conversation?.last_message.text,
+    //     createdAt: conversation?.last_message.created_at,
+    //     user: {
+    //       name: conversation?.last_message.sender.username,
+    //       _id: conversation?.last_message.sender.id,
+    //     },
+    //   },
+    // });
     return {
       ...user,
       chatId: conversation?.id ?? null,
+      lastMessage: {
+        _id: conversation?.last_message.id,
+        text: conversation?.last_message.text,
+        createdAt: conversation?.last_message.created_at,
+        user: {
+          name: conversation?.last_message.sender.username,
+          _id: conversation?.last_message.sender.id,
+        },
+      },
     };
   });
 }

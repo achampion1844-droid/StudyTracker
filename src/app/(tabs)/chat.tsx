@@ -157,6 +157,7 @@ type ChatUser = {
   first_name?: string;
   last_name?: string;
   chatId?: string | null;
+  lastMessage?: string;
 };
 
 type ChatListUser = {
@@ -239,16 +240,17 @@ export default function ChatPage() {
 
         const data = await getChatUsers(token);
         const users: ChatUser[] = Array.isArray(data) ? data : data.results;
-
+        // console.log("_________________", users);
         const existingChats: ChatListItem[] = users
           .filter((person) => person.chatId != null)
           .map((person) => ({
             id: String(person.chatId),
+            lastMessage: person.lastMessage,
             title:
               `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() ||
               person.username,
           }));
-
+        console.log("_________________", existingChats);
         setChats(existingChats);
       } catch (err) {
         console.error("Error loading chats:", err);
