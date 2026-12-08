@@ -1,5 +1,9 @@
 import { useCallback, useState } from "react";
-import { Chat, IMessage } from "@kesha-antonov/react-native-chat";
+import {
+  Chat,
+  IMessage,
+  MessageReaction,
+} from "@kesha-antonov/react-native-chat";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -77,6 +81,37 @@ export default function ChatScreen({ id }: { id: string }) {
     }
   }, []);
 
+  interface ChatMessage extends IMessage {
+    reactions?: MessageReaction[];
+  }
+  const handleReactionPress = useCallback(
+    async (message: ChatMessage, emoji: string) => {
+      const token = await getAccessToken();
+      if (!token) return;
+      if (!userData?._id) return;
+
+      setMessages((prev) =>
+        Chat.toggleReaction(prev, message._id, emoji, userData?._id),
+      );
+      console.log("build the backend for the reactions");
+
+      // try {
+      //   await fetch(`${process.env.EXPO_PUBLIC_API_URL}/messages/${message._id}/reactions/`, {
+      //     method: "POST",
+      //     headers: {
+      //       "Content-Type": "application/json",
+      //       Authorization: `Bearer ${token}`,
+      //     },
+      //     body: JSON.stringify({ emoji }),
+      //   });
+      // } catch (error) {
+      //   // On failure, refetch the message/reactions or roll back the optimistic update.
+      //   console.error("Could not save reaction", error);
+      // }
+    },
+    [],
+  );
+
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center">
@@ -93,16 +128,19 @@ export default function ChatScreen({ id }: { id: string }) {
           onSend={onSend}
           user={userData}
           reactions={{
-            onReactionPress: (message, emoji) => {
-              setMessages((previous) =>
-                Chat.toggleReaction(
-                  previous,
-                  message._id,
-                  emoji,
-                  userData?._id,
-                ),
-              );
-            },
+            onReactionPress: handleReactionPress,
+            // (message, emoji) => {
+            //   console.log("reactions", message, emoji);
+            //   console.log("messages", messages);
+            //   setMessages((previous) =>
+            //     Chat.toggleReaction(
+            //       previous,
+            //       message._id,
+            //       emoji,
+            //       userData?._id,
+            //     ),
+            //   );
+            // },
           }}
           reply={{
             swipe: {

@@ -10,7 +10,9 @@ type ChatUser = {
 };
 
 type ConversationMember = {
-  user: number;
+  user: {
+    id: number;
+  };
 };
 
 type lastMessageType = {
@@ -28,57 +30,61 @@ type lastMessageType = {
   };
   text: string;
 };
-type ConversationType = {
+
+export type ConversationType = {
   id: number;
   is_group: boolean;
+  title?: string;
   members: ConversationMember[];
-  last_message: lastMessageType;
+  last_message: lastMessageType | null;
 };
 
-export async function getChatUsers(token: string) {
+export async function getChatUsers(
+  token: string,
+  currentUserId: string | number,
+) {
   const headers = {
     Authorization: `Bearer ${token}`,
   };
 
   const [usersResponse, conversationsResponse] = await Promise.all([
     axios.get<ChatUser[]>(`${API_URL}/api/chat/users/`, { headers }),
-    axios.get<ConversationType[]>(`${API_URL}/api/conversations/`, {
-      headers,
-    }),
+    axios.get<ConversationType[]>(`${API_URL}/api/conversations/`, { headers }),
   ]);
 
-  return usersResponse.data.map((user) => {
-    const conversation = conversationsResponse.data.find((chat) =>
-      // !chat.is_group &&
-      chat.members.some((member) => member.user === user.id),
+  const users = usersResponse.data;
+  const conversations = conversationsResponse.data;
+
+  return conversations.map((chat) => {
+    const members = chat.members
+      .filter((member) => String(member.user.id) !== String(currentUserId))
+      .map((member) => users.find((user) => user.id === member.user.id))
+      .filter((user): user is ChatUser => user !== undefined);
+
+    const memberNames = members.map(
+      (user) => `${user.first_name} ${user.last_name}`.trim() || user.username,
     );
-    console.log("********************", conversation);
-    console.log("conversation", conversation?.last_message.created_at);
-    // console.log("@@@@@@@@@@@@@@@@@@", {
-    //   ...user,
-    //   chatId: conversation?.id ?? null,
-    //   lastMessage: {
-    //     _id: conversation?.last_message.id,
-    //     text: conversation?.last_message.text,
-    //     createdAt: conversation?.last_message.created_at,
-    //     user: {
-    //       name: conversation?.last_message.sender.username,
-    //       _id: conversation?.last_message.sender.id,
-    //     },
-    //   },
-    // });
+
     return {
-      ...user,
-      chatId: conversation?.id ?? null,
-      lastMessage: {
-        _id: conversation?.last_message.id,
-        text: conversation?.last_message.text,
-        createdAt: conversation?.last_message.created_at,
-        user: {
-          name: conversation?.last_message.sender.username,
-          _id: conversation?.last_message.sender.id,
-        },
-      },
+      id: String(chat.id),
+
+      is_group: chat.is_group,
+
+      title: chat.is_group
+        ? chat.title || memberNames.join(", ") || "Group Chat"
+        : memberNames[0] || chat.title || "Unknown User",
+
+      lastMessage: chat.last_message
+        ? {
+            _id: chat.last_message.id,
+            text: chat.last_message.text,
+            createdAt: chat.last_message.created_at,
+            user: {
+              name: chat.last_message.sender.username,
+              _id: chat.last_message.sender.id,
+            },
+          }
+        : undefined,
     };
   });
 }
@@ -243,6 +249,206 @@ export async function findConversationOrCreateNewOne(
   } catch (error) {
     if (axios.isAxiosError(error)) {
       console.log("addNewAssignment Status:", error.response?.status);
+      console.log("Error data:", error.response?.data);
+    }
+  }
+}
+
+export interface UserSummary {
+  id: number;
+  email: string;
+  first_name: string;
+  last_name: string;
+  username: string;
+}
+
+export interface ConversationMessage {
+  id: number;
+  conversation: number;
+  created_at: string; // ISO 8601 datetime with timezone
+  is_replying: boolean;
+  reply_to: number | null; // Adjust if the API returns a nested object instead
+  sender: UserSummary;
+  text: string;
+}
+
+export interface GroupConversationMember {
+  id: number;
+  conversation: number;
+  is_archived: boolean;
+  is_muted: boolean;
+  joined_at: string; // ISO 8601 datetime with timezone
+  last_read_at: string | null;
+  user: UserSummary[];
+}
+
+export interface Conversation {
+  id: number;
+  created_at: string;
+  updated_at: string;
+  is_group: boolean;
+  last_message: ConversationMessage | null;
+  members: GroupConversationMember[];
+  title: string;
+}
+
+export async function getChatInformation(
+  token: string,
+  conversationID: string,
+) {
+  try {
+    // const { data } = await axios.get<Conversation>(
+    //   `${API_URL}/api/conversations/${conversationID}`,
+    //   {
+    //     headers: {
+    //       Authorization: `Bearer ${token}`,
+    //     },
+    //   },
+    // );
+    // return data;
+
+    const { data } = await axios.get<Conversation>(
+      `${API_URL}/api/conversations/${conversationID}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+    return data;
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      console.log("getChatInformation Status:", error.response?.status);
+      console.log("Error data:", error.response?.data);
+    }
+  }
+}
+
+type ChatListUser = {
+  _id: string | number;
+  name?: string;
+};
+
+type ConversationResponse = {
+  conversation: number;
+  id: number;
+  is_archived: boolean;
+  is_muted: boolean;
+  joined_at: string; // ISO 8601 timestamp
+  last_read_at: string | null; // ISO 8601 timestamp or null
+  user: {
+    email: string;
+    first_name: string;
+    id: number;
+    last_name: string;
+    username: string;
+  };
+};
+
+export async function deleteUserLinkToChat(
+  token: string,
+  ConversationId: number,
+  me: ChatListUser,
+) {
+  try {
+    const { data } = await axios.get<Conversation>(
+      `${API_URL}/api/conversations/${ConversationId}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    if (!data) return false;
+    const meChatInfo: ConversationResponse = data.members.find(
+      (member) => member.user.id === me._id,
+    );
+
+    // console.log("data", data);
+    console.log(meChatInfo.id);
+    if (!data.is_group) {
+      //
+      const notMeChatInfo: ConversationResponse = data.members.find(
+        (member) => member.user.id !== me._id,
+      );
+      console.log("username", notMeChatInfo.user.username);
+      console.log("convo id", ConversationId);
+      await axios.patch(
+        `${API_URL}/api/conversations/${ConversationId}/`,
+        {
+          title: meChatInfo.user.username,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+    }
+    console.log("did it get to here");
+
+    await axios.delete(`${API_URL}/api/memberships/${meChatInfo.id}/`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    console.log(meChatInfo);
+    console.log("has to have gotten to here");
+    console.log("hopefully deleted correctly");
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      console.log("getChatInformation Status:", error.response?.status);
+      console.log("Error data:", error.response?.data);
+    }
+  }
+}
+
+type Person = {
+  id: string;
+  username: string;
+  name?: string;
+  avatarUrl?: string | null;
+  firstName?: string;
+  email?: string;
+};
+
+export async function createGroupChat(
+  newGroupChatPeopleList: unknown,
+  token: string,
+) {
+  if (!Array.isArray(newGroupChatPeopleList)) {
+    return false;
+  }
+  if (newGroupChatPeopleList.length <= 1) {
+    console.log("needs more people");
+    return false;
+  }
+  const title = newGroupChatPeopleList
+    .map((item) => (item.username ? item.username : item.name))
+    .join(", ");
+  try {
+    const response = await axios.post(
+      `${API_URL}/api/conversations/`,
+      {
+        title: title,
+        is_group: true,
+        last_message: {
+          conversation: null,
+          text: "",
+          reply_to: null,
+        },
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+    console.log(response.data);
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      console.log("getChatInformation Status:", error.response?.status);
       console.log("Error data:", error.response?.data);
     }
   }
