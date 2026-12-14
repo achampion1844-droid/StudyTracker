@@ -1,5 +1,4 @@
 import { StyleSheet, Text, View } from "react-native";
-// import '../../global.css'
 
 export default function Page() {
   return (
@@ -8,5 +7,3 @@ export default function Page() {
     </View>
   );
 }
-
-
