@@ -34,59 +34,6 @@ export default function ChatPage() {
   const [error, setError] = useState("");
   const [openingUserId, setOpeningUserId] = useState<number | null>(null);
 
-  async function handleUserPress(userId: number) {
-    if (openingUserId !== null) return;
-    setOpeningUserId(userId);
-    try {
-      const token = await getAccessToken();
-
-      if (!token) {
-        Alert.alert("Error", "You are not logged in.");
-        return;
-      }
-
-      const user: ChatListItem | undefined = chats.find(
-        (user) => user.id == userId,
-      );
-
-      if (!user) return;
-      console.log("%%%%%%%%%%%%%%%%%", user);
-
-      //   const conversation = await startConversation(userId, token);
-      console.log("user", user);
-      router.push({
-        pathname: "/conversation/[id]",
-        params: {
-          id: String(user.id),
-          DmUsername: user.title,
-        },
-      });
-    } catch (error) {
-      console.error("Failed to start conversation:", error);
-      Alert.alert("Error", "Could not open conversation.");
-    } finally {
-      setOpeningUserId(null);
-    }
-  }
-
-  async function deleteChat(chats: ConversationType[]) {
-    const token = await getAccessToken();
-
-    if (!token) {
-      Alert.alert("Error", "You are not logged in.");
-      return;
-    }
-
-    try {
-      await Promise.all(
-        chats.map((chat) => deleteUserLinkToChat(token, chat.id, me)),
-      );
-    } catch (error) {
-      console.log(error);
-      console.log("error at deleteChat");
-    }
-  }
-
   useEffect(() => {
     async function loadData() {
       try {
@@ -121,6 +68,37 @@ export default function ChatPage() {
     loadData();
   }, []);
 
+  async function handleUserPress(chat: ChatListItem) {
+    router.push({
+      pathname: "/conversation/[id]",
+      params: {
+        id: String(chat.id),
+        DmUsername: chat.title,
+      },
+    });
+  }
+
+  async function deleteChat(selectedChats: ConversationType[]) {
+    const token = await getAccessToken();
+
+    if (!token) {
+      Alert.alert("Error", "You are not logged in.");
+      return;
+    }
+    const copyOfChats = chats;
+    const idsToDelete = new Set(selectedChats.map((c) => c.id));
+    setChats((prev) => prev.filter((chat) => !idsToDelete.has(chat.id)));
+    try {
+      await Promise.all(
+        selectedChats.map((chat) => deleteUserLinkToChat(token, chat.id, me)),
+      );
+    } catch (error) {
+      setChats(copyOfChats);
+      console.log(error);
+      console.log("error at deleteChat");
+    }
+  }
+
   if (error) {
     return (
       <SafeAreaView edges={["top"]} className="flex-1 bg-white">
@@ -136,7 +114,7 @@ export default function ChatPage() {
       chats={chats}
       user={me}
       isLoading={loading}
-      onPressChat={(chat) => handleUserPress(chat.id)}
+      onPressChat={(chat) => handleUserPress(chat)}
       onPressNewChat={() => router.push("/searchNewChats")}
       onDeleteChats={(chat) => deleteChat(chat)}
     />

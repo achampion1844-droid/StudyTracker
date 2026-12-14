@@ -112,16 +112,20 @@ export async function getConversationMessages(
   conversationId: string,
   token: string,
 ) {
-  const response = await axios.get(`${API_URL}/api/chat/messages/`, {
-    params: {
-      conversation: conversationId,
-    },
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  try {
+    const response = await axios.get(`${API_URL}/api/chat/messages/`, {
+      params: {
+        conversation: conversationId,
+      },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
-  return response.data;
+    return response.data;
+  } catch (error) {
+    console.log(error, "at getConversationMessages");
+  }
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -233,7 +237,7 @@ export async function findConversationOrCreateNewOne(
   token: string,
 ) {
   try {
-    const response = await axios.get(
+    const response = await axios.get<GCConversation[]>(
       `${API_URL}/api/conversations/?otheruser=${otherUserId}`,
       {
         headers: {
@@ -241,10 +245,18 @@ export async function findConversationOrCreateNewOne(
         },
       },
     );
+    console.log(
+      "look at this",
+      response.data.filter((chat) => chat.is_group === false),
+    );
+
+    const DMChat = response.data.find((chat) => chat.is_group === false);
+    console.log(DMChat);
+    if (!DMChat) return undefined;
     if (response.data.length === 0) {
       return undefined;
     } else {
-      return { id: response.data[0].id, DmUsername: response.data[0].titl };
+      return { id: DMChat.id, DmUsername: DMChat.title };
     }
   } catch (error) {
     if (axios.isAxiosError(error)) {
@@ -413,39 +425,204 @@ type Person = {
   email?: string;
 };
 
+type otherPeople = {
+  email: string;
+  first_name: string;
+  last_name: string;
+  username: string;
+  id: string;
+};
+
+interface GCConversation {
+  id: number;
+  title: string;
+  is_group: boolean;
+  created_at: string; // ISO 8601 datetime
+  updated_at: string; // ISO 8601 datetime
+  last_message: Message | null;
+  members: GCConversationMember[];
+}
+
+interface Message {
+  id: number;
+  conversation: number;
+  sender: User;
+  text: string;
+  created_at: string; // ISO 8601 datetime
+  reply_to: number | null;
+  is_replying: boolean;
+}
+
+interface GCConversationMember {
+  id: number;
+  conversation: number;
+  user: User;
+  joined_at: string; // ISO 8601 datetime
+  last_read_at: string | null; // ISO 8601 datetime
+  is_muted: boolean;
+  is_archived: boolean;
+}
+
+interface User {
+  id: number;
+  username: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+}
+
+function sameUserIds(a: number[], b: number[]): boolean {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  console.log("we have the sets");
+
+  return setA.size === setB.size && [...setA].every((id) => setB.has(id));
+}
+
+function findExistingGroup(
+  conversations: GCConversation[],
+  userIdsToAdd: number[],
+): GCConversation | undefined {
+  return conversations.find((conversation) => {
+    if (!conversation.is_group) return false;
+    console.log("conversations are a group");
+
+    const existingUserIds = conversation.members.map(
+      (member) => member.user.id,
+    );
+
+    console.log("we have the arrays");
+
+    return sameUserIds(existingUserIds, userIdsToAdd);
+  });
+}
+
 export async function createGroupChat(
   newGroupChatPeopleList: unknown,
   token: string,
 ) {
+  console.log("newGroupChatPeopleList", newGroupChatPeopleList);
   if (!Array.isArray(newGroupChatPeopleList)) {
     return false;
   }
-  if (newGroupChatPeopleList.length <= 1) {
+  if (newGroupChatPeopleList.length <= 2) {
     console.log("needs more people");
     return false;
   }
   const title = newGroupChatPeopleList
     .map((item) => (item.username ? item.username : item.name))
     .join(", ");
+
+  const newGroupChatIDsList: number[] = newGroupChatPeopleList.map(
+    (user) => user.id,
+  );
+
   try {
-    const response = await axios.post(
-      `${API_URL}/api/conversations/`,
-      {
-        title: title,
-        is_group: true,
-        last_message: {
-          conversation: null,
-          text: "",
-          reply_to: null,
-        },
-      },
+    console.log(newGroupChatPeopleList[0].id);
+    const response = await axios.get<GCConversation[]>(
+      `${API_URL}/api/conversations/?otheruser=${newGroupChatPeopleList[0].id}`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       },
     );
-    console.log(response.data);
+    response.data.forEach((conversation) => {
+      console.log(`Users in "${conversation.title}":`);
+      console.log(conversation.members.map((member) => member.user.id));
+    });
+    console.log(
+      "********",
+      newGroupChatPeopleList.map((user) => user.id),
+    );
+    const existingGroup = findExistingGroup(response.data, newGroupChatIDsList);
+    if (existingGroup) return existingGroup;
+    console.log("&&&&&&&&&&", newGroupChatPeopleList);
+    const testingData = response.data.map((data) => [
+      data.title,
+      data.is_group,
+    ]);
+    console.log("_______________", testingData);
+
+    try {
+      const response = await axios.post(
+        `${API_URL}/api/conversations/`,
+        {
+          title: title,
+          is_group: true,
+          last_message: null,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const otherPeopleList: otherPeople[] = newGroupChatPeopleList.slice(
+        0,
+        -1,
+      );
+      const memberResponses = await Promise.all(
+        otherPeopleList.map((person) =>
+          axios.post(
+            `${API_URL}/api/memberships/`,
+            {
+              conversation: response.data.id,
+              user_id: person.id,
+              last_read_at: null,
+              is_muted: false,
+              is_archived: false,
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            },
+          ),
+        ),
+      );
+      console.log(
+        "Memberships created:",
+        memberResponses.map((r) => r.data),
+      );
+    } catch (error: any) {
+      if (axios.isAxiosError(error)) {
+        console.error("Status:", error.response?.status);
+        console.error("Server error details:", error.response?.data);
+      } else {
+        console.error("Unexpected error:", error);
+      }
+    }
+
+    return response.data;
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      console.log("getChatInformation Status:", error.response?.status);
+      console.log("Error data:", error.response?.data);
+    }
+  }
+}
+
+export interface Reply {
+  created_at: string; // ISO 8601 timestamp, including timezone offset
+  emoji: string;
+  id: number;
+  message: number;
+  user: number;
+}
+
+export async function getReplies(token: string, ConversationID: string) {
+  try {
+    const { data } = await axios.get<Reply[]>(
+      `${API_URL}/api/conversations/${ConversationID}/reactions/`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+    return data;
   } catch (error) {
     if (axios.isAxiosError(error)) {
       console.log("getChatInformation Status:", error.response?.status);

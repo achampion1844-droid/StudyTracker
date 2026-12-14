@@ -10,15 +10,17 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { getAccessToken } from "../../UserInfo/userAuth";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
+import { router } from "expo-router";
+import { getAccessToken } from "../../UserInfo/userAuth";
+import { getUserData } from "../../UserInfo/userInfo";
 import {
   createGroupChat,
   findConversationOrCreateNewOne,
   startConversation,
 } from "@/services/chatService";
-import { router } from "expo-router";
-import { getUserData } from "../../UserInfo/userInfo";
+import * as SecureStore from "expo-secure-store";
 
 type Person = {
   id: string;
@@ -33,47 +35,76 @@ type SearchNewChatsProps = {
   currentUserId: string;
 };
 
-const API_BASE_URL = "https://your-api.example.com";
+const MAX_HISTORY_ITEMS = 5;
 
 export default function SearchNewChats({ currentUserId }: SearchNewChatsProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Person[]>([]);
-  const [recentChats, setRecentChats] = useState<Person[]>([]);
+  const [searchHistory, setSearchHistory] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [newGroupChatPeopleList, setNewGroupChatPeopleList] = useState<
-    Person[]
-  >([]);
+  const [selectedGroupUsers, setSelectedGroupUsers] = useState<Person[]>([]);
 
-  //   useEffect(() => {
-  //     const controller = new AbortController();
+  // Tie the storage key to currentUserId so different accounts don't share history
+  const historyStorageKey = `chat_search_history_${currentUserId}`;
 
-  //     async function loadRecentChats() {
-  //       try {
-  //         const response = await fetch(
-  //           `${API_BASE_URL}/users/${encodeURIComponent(currentUserId)}/recent-chats`,
-  //           { signal: controller.signal },
-  //         );
+  const trimmedQuery = query.trim();
+  const isSearching = trimmedQuery.length > 0;
+  const people = isSearching ? results : searchHistory;
 
-  //         if (!response.ok) throw new Error("Could not load recent chats.");
+  async function requireToken(): Promise<string | null> {
+    const token = await getAccessToken();
+    if (!token) {
+      Alert.alert("Error", "You are not logged in.");
+      return null;
+    }
+    return token;
+  }
 
-  //         const data: Person[] = await response.json();
-  //         setRecentChats(data.filter((person) => person.id !== currentUserId));
-  //       } catch (err) {
-  //         if (!controller.signal.aborted)
-  //           setError(
-  //             err instanceof Error ? err.message : "Something went wrong.",
-  //           );
-  //       }
-  //     }
+  // 1. Load saved history from device storage when the screen opens
+  useEffect(() => {
+    async function loadHistory() {
+      try {
+        const saved = await SecureStore.getItemAsync(historyStorageKey);
+        if (saved) {
+          setSearchHistory(JSON.parse(saved));
+        }
+      } catch (err) {
+        console.log("Failed to load history:", err);
+      }
+    }
+    loadHistory();
+  }, [historyStorageKey]);
 
-  //     loadRecentChats();
-  //     return () => controller.abort();
-  //   }, [currentUserId]);
+  // 2. Save a person to the top of the history list
+  async function saveToHistory(person: Person) {
+    try {
+      const updatedHistory = [
+        person,
+        ...searchHistory.filter((item) => item.id !== person.id),
+      ].slice(0, MAX_HISTORY_ITEMS);
+
+      setSearchHistory(updatedHistory);
+      await SecureStore.setItemAsync(
+        historyStorageKey,
+        JSON.stringify(updatedHistory),
+      );
+    } catch (err) {
+      console.log("Failed to save history:", err);
+    }
+  }
+
+  // 3. Clear all history
+  async function clearHistory() {
+    try {
+      setSearchHistory([]);
+      await SecureStore.deleteItemAsync(historyStorageKey);
+    } catch (err) {
+      console.log("Failed to clear history:", err);
+    }
+  }
 
   useEffect(() => {
-    const trimmedQuery = query.trim();
-
     if (!trimmedQuery) {
       setResults([]);
       setLoading(false);
@@ -87,41 +118,30 @@ export default function SearchNewChats({ currentUserId }: SearchNewChatsProps) {
 
     const timeout = setTimeout(async () => {
       try {
-        const token = await getAccessToken();
+        const token = await requireToken();
+        if (!token) return;
 
-        if (!token) {
-          Alert.alert("Error", "You are not logged in.");
-          return;
-        }
-
-        const response = await axios.get(
-          `${process.env.EXPO_PUBLIC_API_URL}/api/Users/?q=${encodeURIComponent(trimmedQuery)}`,
+        const response = await axios.get<Person[]>(
+          `${process.env.EXPO_PUBLIC_API_URL}/api/Users/`,
           {
+            params: { q: trimmedQuery },
             signal: controller.signal,
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
+            headers: { Authorization: `Bearer ${token}` },
           },
         );
-        console.log(response.data);
-        console.log("hi");
 
-        if (!response.data) throw new Error("Search failed. Please try again.");
-
-        const data: Person[] = response.data;
-        setResults(data.filter((person) => person.id !== currentUserId));
-        console.log(
-          "__________",
-          data.filter((person) => person.id !== currentUserId),
+        const filtered = response.data.filter(
+          (person) => person.id !== currentUserId,
         );
+        setResults(filtered);
       } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error ? err.message : "Something went wrong.",
-          );
+        if (!axios.isCancel(err)) {
+          setError("Search failed. Please try again.");
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }, 300);
 
@@ -129,111 +149,62 @@ export default function SearchNewChats({ currentUserId }: SearchNewChatsProps) {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, currentUserId]);
+  }, [trimmedQuery, currentUserId]);
 
-  const isSearching = query.trim().length > 0;
-  const people = isSearching ? results : recentChats;
-
-  async function onSelectPerson(item: Person) {
+  async function onSelectPerson(person: Person) {
     try {
-      const token = await getAccessToken();
+      const token = await requireToken();
+      if (!token) return;
 
-      if (!token) {
-        Alert.alert("Error", "You are not logged in.");
-        return;
-      }
-      console.log(item);
-      const createOrFindConversation:
-        { id: string; DmUsername: string } | undefined =
-        await findConversationOrCreateNewOne(item.id, token);
-      if (createOrFindConversation) {
-        router.push({
-          pathname: "/conversation/[id]",
-          params: {
-            id: String(createOrFindConversation.id),
-            DmUsername: item.username,
-          },
-        });
-      } else {
-        const value = await startConversation(item.id, token);
-        console.log("new chat value", value);
-        console.log("i do not know where this is from", item.id);
-        router.push({
-          pathname: "/conversation/[id]",
-          params: {
-            id: String(value.id),
-            DmUsername: item.username,
-          },
-        });
-      }
-    } catch (error) {
-      console.log(error);
+      // Save this person to history right when tapped
+      await saveToHistory(person);
+
+      const conversation =
+        (await findConversationOrCreateNewOne(person.id, token)) ?? //in this findConversationOrCreateNewOne, i need to filter out the group chats and only find the dms
+        (await startConversation(person.id, token));
+
+      router.push({
+        pathname: "/conversation/[id]",
+        params: {
+          id: String(conversation.id),
+          DmUsername: person.username,
+        },
+      });
+    } catch (err) {
+      Alert.alert("Error", "Could not open conversation.");
     }
   }
 
-  function addUserToGCThread(person: Person) {
-    setNewGroupChatPeopleList((prev) =>
+  function toggleGroupUser(person: Person) {
+    setSelectedGroupUsers((prev) =>
       prev.some((user) => user.id === person.id)
         ? prev.filter((user) => user.id !== person.id)
         : [...prev, person],
     );
   }
 
-  function removePerson(id: string) {
-    setNewGroupChatPeopleList((prev) =>
-      prev.filter((person) => person.id !== id),
-    );
-  }
-
-  async function createGC() {
+  async function handleCreateGroupChat() {
     try {
       const [userData, token] = await Promise.all([
         getUserData(),
-        getAccessToken(),
+        requireToken(),
       ]);
-      if (!token) {
-        Alert.alert("Error", "You are not logged in.");
-        return;
+      if (!token || !userData) return;
+
+      const newChat = await createGroupChat(
+        [...selectedGroupUsers, userData],
+        token,
+      );
+
+      if (newChat?.id) {
+        router.push({
+          pathname: "/conversation/[id]",
+          params: { id: String(newChat.id) },
+        });
       }
-      console.log("userData");
-      createGroupChat([...newGroupChatPeopleList, userData], token);
-    } catch (error) {
-      console.log(error);
+    } catch (err) {
+      Alert.alert("Error", "Could not create group chat.");
     }
-
-    // try {
-    //   const token = await getAccessToken();
-
-    //   if (!token) {
-    //     Alert.alert("Error", "You are not logged in.");
-    //     return;
-    //   }
-    //   const createOrFindConversation:
-    //     { id: string; DmUsername: string } | undefined =
-    //     await findConversationOrCreateNewOne(item.id, token);
-    //   if (createOrFindConversation) {
-    //     router.push({
-    //       pathname: "/conversation/[id]",
-    //       params: {
-    //         id: String(createOrFindConversation.id),
-    //         DmUsername: item.username,
-    //       },
-    //     });
-    //   } else {
-    //     const value = await startConversation(item.id, token);
-    //     console.log("new chat value", value);
-    //     console.log("i do not know where this is from", item.id);
-    //     router.push({
-    //       pathname: "/conversation/[id]",
-    //       params: {
-    //         id: String(value.id),
-    //         DmUsername: item.username,
-    //       },
-    //     });
-    //   }
-    // } catch (error) {
-    //   console.log(error);
-    // }
   }
 
   return (
@@ -253,19 +224,20 @@ export default function SearchNewChats({ currentUserId }: SearchNewChatsProps) {
         returnKeyType="search"
         className="h-12 rounded-xl bg-neutral-100 px-4 text-base text-neutral-950"
       />
-      {newGroupChatPeopleList.length > 0 ? (
-        <>
+
+      {selectedGroupUsers.length > 0 && (
+        <View className="mt-4">
           <FlatList
-            className="flex-none mt-4"
-            data={newGroupChatPeopleList}
+            data={selectedGroupUsers}
             keyExtractor={(person) => person.id}
             horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2"
             renderItem={({ item }) => (
-              <View className="flex-row items-center self-start rounded-full border border-gray-300 pl-3 pr-1 py-1 bg-blue-100/30">
+              <View className="flex-row items-center rounded-full border border-gray-300 bg-blue-100/30 py-1 pl-3 pr-1">
                 <Text className="mr-2">{item.username}</Text>
-
                 <Pressable
-                  onPress={() => removePerson(item.id)}
+                  onPress={() => toggleGroupUser(item)}
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${item.username}`}
                   hitSlop={8}
@@ -277,21 +249,28 @@ export default function SearchNewChats({ currentUserId }: SearchNewChatsProps) {
             )}
           />
           <Pressable
-            onPress={createGC}
-            className="w-flex-1 h-10 mt-4 justify-center items-center"
+            onPress={handleCreateGroupChat}
+            className="mt-4 h-10 items-center justify-center rounded-full border-2 border-neutral-300"
           >
-            <Text className="text-bold border-2 border-neutral-300 px-4 pt-3 pb-2 leading-none rounded-full">
-              Create Group Chat
+            <Text className="font-bold text-neutral-950">
+              Create Group Chat ({selectedGroupUsers.length})
             </Text>
           </Pressable>
-        </>
-      ) : (
-        <View></View>
+        </View>
       )}
 
-      <Text className="mb-2 mt-5 text-sm font-semibold text-neutral-500">
-        {isSearching ? "People" : "Recent chats"}
-      </Text>
+      {/* Section Header with Clear History button */}
+      <View className="mb-2 mt-5 flex-row items-center justify-between">
+        <Text className="text-sm font-semibold text-neutral-500">
+          {isSearching ? "People" : "Recently viewed"}
+        </Text>
+
+        {!isSearching && searchHistory.length > 0 && (
+          <Pressable onPress={clearHistory} hitSlop={8}>
+            <Text className="text-sm font-medium text-blue-600">Clear</Text>
+          </Pressable>
+        )}
+      </View>
 
       {loading ? (
         <ActivityIndicator className="mt-6" />
@@ -299,57 +278,68 @@ export default function SearchNewChats({ currentUserId }: SearchNewChatsProps) {
         <Text className="mt-4 text-[15px] text-neutral-500">{error}</Text>
       ) : people.length === 0 ? (
         <Text className="mt-4 text-[15px] text-neutral-500">
-          {isSearching ? "No people found." : "No recent chats yet."}
+          {isSearching ? "No people found." : "No recently viewed people."}
         </Text>
       ) : (
         <FlatList
           data={people}
           keyExtractor={(person) => person.id}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onSelectPerson(item)}
-              className="min-h-16 flex-row items-center py-2 active:opacity-60"
-            >
-              <View className="flex-1 min-h-16 flex-row items-center py-2 active:opacity-60">
-                {item.avatarUrl ? (
-                  <Image
-                    source={{ uri: item.avatarUrl }}
-                    className="h-11 w-11 rounded-full bg-neutral-200"
-                  />
-                ) : (
-                  <View className="h-11 w-11 items-center justify-center rounded-full bg-neutral-200">
-                    <Text className="text-lg font-semibold text-neutral-700">
-                      {item.username.trim().charAt(0).toUpperCase() || "?"}
+          renderItem={({ item }) => {
+            const isSelected = selectedGroupUsers.some((u) => u.id === item.id);
+            const displayName = item.name || item.username;
+
+            return (
+              <View className="min-h-16 flex-row items-center py-2">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => onSelectPerson(item)}
+                  className="flex-1 flex-row items-center active:opacity-60"
+                >
+                  {item.avatarUrl ? (
+                    <Image
+                      source={{ uri: item.avatarUrl }}
+                      className="h-11 w-11 rounded-full bg-neutral-200"
+                    />
+                  ) : (
+                    <View className="h-11 w-11 items-center justify-center rounded-full bg-neutral-200">
+                      <Text className="text-lg font-semibold text-neutral-700">
+                        {item.username.trim().charAt(0).toUpperCase() || "?"}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View className="ml-3">
+                    <Text className="text-base font-semibold text-neutral-950">
+                      {displayName}
                     </Text>
-                  </View>
-                )}
-
-                <View className="ml-3">
-                  <Text className="text-base font-semibold text-neutral-950">
-                    {item.username}
-                  </Text>
-
-                  {item.username ? (
                     <Text className="mt-0.5 text-sm text-neutral-500">
                       @{item.username}
                     </Text>
-                  ) : null}
-                </View>
-              </View>
-              <Pressable
-                onPress={() => addUserToGCThread(item)}
-                className="flex-2 justify-center items-center"
-              >
-                <View className="border-2 border-neutral-100 w-8 h-8 rounded-full justify-center items-center">
-                  <Text className="font-bold text-2xl leading-none text-center">
-                    +
+                  </View>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => toggleGroupUser(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Toggle ${item.username} for group chat`}
+                  className={`h-8 w-8 items-center justify-center rounded-full border-2 ${
+                    isSelected
+                      ? "border-blue-500 bg-blue-500"
+                      : "border-neutral-200"
+                  }`}
+                >
+                  <Text
+                    className={`text-xl font-bold leading-none ${
+                      isSelected ? "text-white" : "text-neutral-950"
+                    }`}
+                  >
+                    {isSelected ? "✓" : "+"}
                   </Text>
-                </View>
-              </Pressable>
-            </Pressable>
-          )}
+                </Pressable>
+              </View>
+            );
+          }}
         />
       )}
     </SafeAreaView>

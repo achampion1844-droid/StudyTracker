@@ -30,23 +30,16 @@ export default function ConversationPage() {
         Alert.alert("Error", "You are not logged in.");
         return;
       }
-      console.log("id", id);
       const TryChatInformationDetails: Conversation | undefined =
         await getChatInformation(token, id);
-      if (TryChatInformationDetails) {
+      if (TryChatInformationDetails)
         setChatInformationDetails(TryChatInformationDetails);
-      }
-      console.log(
-        "TryChatInformationDetails",
-        TryChatInformationDetails?.title,
-      );
     }
     getChatUserDetails();
   }, []);
 
   const CallButton = () => <Text>📞</Text>;
 
-  // need to get the chat header correct
   return (
     <>
       <ChatHeader
